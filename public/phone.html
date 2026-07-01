@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>LocalPhoto — Viewer</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #000;
+      overflow: hidden;
+    }
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+    #image {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform-origin: center center;
+      max-width: none;
+      display: none;
+    }
+    #image.visible {
+      display: block;
+    }
+    #status {
+      position: fixed;
+      bottom: 0.5rem;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font: 0.75rem system-ui, sans-serif;
+      color: #666;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <img id="image" alt="">
+  </div>
+  <p id="status">Connecting…</p>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const image = document.getElementById('image');
+
+    function applyState(s) {
+      if (s.image) {
+        image.src = s.image;
+        image.classList.add('visible');
+      }
+
+      image.style.transform =
+        `translate(calc(-50% + ${s.x}px), calc(-50% + ${s.y}px)) scale(${s.scale})`;
+    }
+
+    const status = document.getElementById('status');
+
+    socket.on('connect', () => {
+      status.textContent = 'Connected — waiting for image…';
+    });
+
+    socket.on('disconnect', () => {
+      status.textContent = 'Disconnected — check Wi‑Fi and URL';
+    });
+
+    socket.on('state', (s) => {
+      applyState(s);
+      if (s.image) status.textContent = '';
+    });
+  </script>
+</body>
+</html>

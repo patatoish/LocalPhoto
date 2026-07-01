@@ -1,0 +1,14 @@
+{
+  "name": "localphoto",
+  "version": "1.0.0",
+  "description": "PC-to-phone real-time image sync",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "multer": "^1.4.5-lts.1",
+    "socket.io": "^4.8.1"
+  }
+}

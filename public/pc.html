@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LocalPhoto — PC Control</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 480px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      background: #1a1a1a;
+      color: #eee;
+    }
+    h1 { font-size: 1.25rem; margin-bottom: 1.5rem; }
+    label { display: block; margin-bottom: 0.25rem; font-size: 0.875rem; color: #aaa; }
+    .control { margin-bottom: 1.25rem; }
+    .row { display: flex; align-items: center; gap: 0.75rem; }
+    input[type="range"] { flex: 1; }
+    input[type="number"] {
+      width: 4.5rem;
+      padding: 0.25rem 0.5rem;
+      background: #333;
+      border: 1px solid #555;
+      color: #eee;
+      border-radius: 4px;
+    }
+    input[type="file"] { margin-bottom: 1rem; }
+    #preview {
+      max-width: 100%;
+      max-height: 200px;
+      display: block;
+      margin-top: 0.5rem;
+      border: 1px solid #444;
+      border-radius: 4px;
+    }
+    #preview.hidden { display: none; }
+    #status { font-size: 0.75rem; color: #888; margin-top: 1rem; }
+    .phone-url { margin-top: 1.5rem; font-size: 0.875rem; }
+    .phone-url a { color: #6af; word-break: break-all; }
+    .hint { font-size: 0.75rem; color: #888; }
+    a { color: #6af; }
+  </style>
+</head>
+<body>
+  <h1>PC Control Panel</h1>
+
+  <div class="control">
+    <label for="file">Upload image</label>
+    <input type="file" id="file" accept="image/*">
+    <img id="preview" class="hidden" alt="Preview">
+  </div>
+
+  <div class="control">
+    <label for="x">X position</label>
+    <div class="row">
+      <input type="range" id="x" min="-500" max="500" value="0">
+      <input type="number" id="x-num" min="-500" max="500" value="0">
+    </div>
+  </div>
+
+  <div class="control">
+    <label for="y">Y position</label>
+    <div class="row">
+      <input type="range" id="y" min="-500" max="500" value="0">
+      <input type="number" id="y-num" min="-500" max="500" value="0">
+    </div>
+  </div>
+
+  <div class="control">
+    <label for="scale">Scale</label>
+    <div class="row">
+      <input type="range" id="scale" min="0.1" max="3" step="0.1" value="1">
+      <input type="number" id="scale-num" min="0.1" max="3" step="0.1" value="1">
+    </div>
+  </div>
+
+  <p id="status">Connecting…</p>
+  <div class="phone-url">
+    <p><strong>Phone viewer</strong> (open on your phone, same Wi‑Fi):</p>
+    <p id="phone-urls">Loading…</p>
+    <p class="hint">Do not use localhost on your phone — it won't reach this PC.</p>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    const socket = io();
+    const fileInput = document.getElementById('file');
+    const preview = document.getElementById('preview');
+    const status = document.getElementById('status');
+
+    const controls = [
+      { range: document.getElementById('x'), num: document.getElementById('x-num') },
+      { range: document.getElementById('y'), num: document.getElementById('y-num') },
+      { range: document.getElementById('scale'), num: document.getElementById('scale-num') },
+    ];
+
+    function getState() {
+      return {
+        x: Number(document.getElementById('x').value),
+        y: Number(document.getElementById('y').value),
+        scale: Number(document.getElementById('scale').value),
+      };
+    }
+
+    function emitUpdate() {
+      socket.emit('state:update', getState());
+    }
+
+    function applyState(s) {
+      document.getElementById('x').value = s.x;
+      document.getElementById('x-num').value = s.x;
+      document.getElementById('y').value = s.y;
+      document.getElementById('y-num').value = s.y;
+      document.getElementById('scale').value = s.scale;
+      document.getElementById('scale-num').value = s.scale;
+
+      if (s.image) {
+        preview.src = s.image;
+        preview.classList.remove('hidden');
+      }
+    }
+
+    controls.forEach(({ range, num }) => {
+      range.addEventListener('input', () => {
+        num.value = range.value;
+        emitUpdate();
+      });
+      num.addEventListener('input', () => {
+        range.value = num.value;
+        emitUpdate();
+      });
+    });
+
+    fileInput.addEventListener('change', async () => {
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      const form = new FormData();
+      form.append('image', file);
+
+      status.textContent = 'Uploading…';
+      try {
+        const res = await fetch('/api/upload', { method: 'POST', body: form });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Upload failed');
+        status.textContent = 'Image uploaded';
+      } catch (err) {
+        status.textContent = 'Upload failed: ' + err.message;
+      }
+    });
+
+    socket.on('connect', () => {
+      status.textContent = 'Connected';
+    });
+
+    socket.on('disconnect', () => {
+      status.textContent = 'Disconnected';
+    });
+
+    socket.on('state', applyState);
+
+    fetch('/api/info')
+      .then((r) => r.json())
+      .then((info) => {
+        const el = document.getElementById('phone-urls');
+        if (!info.phoneUrls.length) {
+          el.textContent = 'No LAN IP found — check Wi‑Fi connection.';
+          return;
+        }
+        el.innerHTML = info.phoneUrls
+          .map((url) => `<a href="${url}">${url}</a>`)
+          .join('<br>');
+      });
+  </script>
+</body>
+</html>
